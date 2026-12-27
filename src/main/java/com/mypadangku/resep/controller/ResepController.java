@@ -1,88 +1,92 @@
 package com.mypadangku.resep.controller;
 
-import com.mypadangku.resep.config.DatabaseConfig;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mypadangku.resep.model.Resep;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Collections;
 import java.util.List;
 
 public class ResepController {
 
+    private static final String BASE_URL = "http://localhost:8080/api/resep";
+    private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
+
+    public ResepController() {
+        this.httpClient = HttpClient.newHttpClient();
+        this.objectMapper = new ObjectMapper()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    }
+
     public List<Resep> getAllResep() {
-        List<Resep> listResep = new ArrayList<>();
-        String sql = "SELECT * FROM resep";
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL))
+                    .GET()
+                    .build();
 
-        try (Connection conn = DatabaseConfig.getConnection(); Statement stmt = conn.createStatement(); ResultSet rs = stmt.executeQuery(sql)) {
-
-            while (rs.next()) {
-                Resep resep = new Resep();
-                resep.setId(rs.getInt("id"));
-                resep.setNamaResep(rs.getString("nama_resep"));
-                resep.setKategori(rs.getString("kategori"));
-                resep.setDeskripsi(rs.getString("deskripsi"));
-
-                listResep.add(resep);
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                return objectMapper.readValue(response.body(), new TypeReference<List<Resep>>() {
+                });
             }
-        } catch (SQLException e) {
-            System.err.println("Error saat mengambil data resep: " + e.getMessage());
-            e.printStackTrace();
+        } catch (Exception e) {
+            System.err.println("Error saat mengambil data resep dari API: " + e.getMessage());
         }
-        return listResep;
+        return Collections.emptyList();
     }
 
     public boolean addResep(Resep resep) {
-        String sql = "INSERT INTO resep (nama_resep, kategori, deskripsi) VALUES (?, ?, ?)";
+        try {
+            String json = objectMapper.writeValueAsString(resep);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
 
-        try (Connection conn = DatabaseConfig.getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setString(1, resep.getNamaResep());
-            pstmt.setString(2, resep.getKategori());
-            pstmt.setString(3, resep.getDeskripsi());
-
-            int affectedRows = pstmt.executeUpdate();
-            return affectedRows > 0;
-        } catch (SQLException e) {
-            System.err.println("Error saat menambah resep: " + e.getMessage());
-            e.printStackTrace();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200 || response.statusCode() == 201;
+        } catch (Exception e) {
+            System.err.println("Error saat menambah resep via API: " + e.getMessage());
             return false;
         }
     }
 
     public boolean updateResep(Resep resep) {
-        String sql = "UPDATE resep SET nama_resep = ?, kategori = ?, deskripsi = ? WHERE id = ?";
+        try {
+            String json = objectMapper.writeValueAsString(resep);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL + "/" + resep.getId()))
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(json))
+                    .build();
 
-        try (Connection conn = DatabaseConfig.getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setString(1, resep.getNamaResep());
-            pstmt.setString(2, resep.getKategori());
-            pstmt.setString(3, resep.getDeskripsi());
-            pstmt.setInt(4, resep.getId());
-
-            int affectedRows = pstmt.executeUpdate();
-            return affectedRows > 0;
-        } catch (SQLException e) {
-            System.err.println("Error saat mengubah resep: " + e.getMessage());
-            e.printStackTrace();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200;
+        } catch (Exception e) {
+            System.err.println("Error saat mengubah resep via API: " + e.getMessage());
             return false;
         }
     }
 
     public boolean deleteResep(int id) {
-        String sql = "DELETE FROM resep WHERE id = ?";
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE_URL + "/" + id))
+                    .DELETE()
+                    .build();
 
-        try (Connection conn = DatabaseConfig.getConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            pstmt.setInt(1, id);
-
-            int affectedRows = pstmt.executeUpdate();
-            return affectedRows > 0;
-        } catch (SQLException e) {
-            System.err.println("Error saat menghapus resep: " + e.getMessage());
-            e.printStackTrace();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200 || response.statusCode() == 204;
+        } catch (Exception e) {
+            System.err.println("Error saat menghapus resep via API: " + e.getMessage());
             return false;
         }
     }
